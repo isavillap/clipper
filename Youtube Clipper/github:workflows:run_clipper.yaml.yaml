@@ -1,0 +1,46 @@
+name: AI Video Clipper
+
+on:
+  schedule:
+    - cron: "0 13 * * 1,4" # Mon & Thu 8AM EST (13:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & Python deps
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+
+      - name: Run AI Clipper
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SEARCH_QUERY: "fintech macro podcast full episode"
+          CLIP_COUNT: "3"
+        run: python clipper.py
+
+      - name: Save rendered clips as Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-clips-${{ github.run_number }}
+          path: output_clips/
+          retention-days: 14
+
+      - name: Commit processed_ids.json so videos aren't clipped twice
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add processed_ids.json
+          git diff --staged --quiet || git commit -m "chore: log processed video"
+          git push
